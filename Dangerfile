@@ -187,6 +187,42 @@ def fail_on_direct_github_api_calls
   )
 end
 
+#### GEMFILE.LOCK CHECKSUMS
+# Bundler checks gems against the CHECKSUMS section from 2.5 on; older versions drop the section.
+MINIMUM_CHECKSUM_BUNDLER = Gem::Version.new("2.5.0")
+
+def fail_on_gemfile_locks_without_checksums
+  lockfiles = (git.modified_files + git.added_files).uniq.select do |file|
+    file.start_with?(sdk_folder_prefix) && File.basename(file) == "Gemfile.lock"
+  end
+
+  lockfiles.each do |file|
+    content = File.read(File.join(repository_root, file))
+    sections = content.split(/\n(?=[A-Z])/)
+
+    gems = sections.select { |section| section.start_with?("GEM\n") }
+                   .flat_map { |section| section.scan(/^    (\S+ \([^)]+\))$/).flatten }
+    checksummed = sections.select { |section| section.start_with?("CHECKSUMS\n") }
+                          .flat_map { |section| section.scan(/^  (\S+ \([^)]+\)) sha256=/).flatten }
+    missing = gems - checksummed
+    bundler = content[/^BUNDLED WITH\n\s+(\S+)/, 1]
+
+    problems = []
+    if checksummed.empty?
+      problems << "it has no `CHECKSUMS` section"
+    elsif missing.any?
+      problems << "no checksum for #{missing.join(', ')}"
+    end
+    if bundler.nil? || Gem::Version.new(bundler) < MINIMUM_CHECKSUM_BUNDLER
+      problems << "`BUNDLED WITH` must be #{MINIMUM_CHECKSUM_BUNDLER} or newer (run `bundle update --bundler`)"
+    end
+    next if problems.empty?
+
+    fail("`#{file}` must list a checksum for every gem: #{problems.join('; ')}. " \
+         "Run `bundle lock --add-checksums` to add them.")
+  end
+end
+
 #### ENTRY POINT
 
 # Fail when GitHub PR label is missing
@@ -200,3 +236,6 @@ check_pr_size_increase
 
 # Fail when Fastfiles call the GitHub API directly
 fail_on_direct_github_api_calls
+
+# Fail when a changed Gemfile.lock is missing gem checksums
+fail_on_gemfile_locks_without_checksums
