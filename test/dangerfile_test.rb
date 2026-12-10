@@ -119,4 +119,89 @@ class DangerfileTest < Minitest::Test
       assert_equal 1, danger.failures.size
     end
   end
+
+  def lockfile(checksums: ["rake (13.3.0)", "nokogiri (1.19.7-arm64-darwin)"], bundler: "2.6.6")
+    lines = checksums&.map { |spec| "  #{spec} sha256=#{'a' * 64}\n" }&.join
+    checksums_section = checksums ? "CHECKSUMS\n  my_plugin (0.5.0)\n#{lines}\n" : ""
+    <<~LOCK
+      GIT
+        remote: https://github.com/example/my_plugin
+        revision: e89b66efc58574f8005986aced0da4168456449d
+        specs:
+          my_plugin (0.5.0)
+            rake
+
+      GEM
+        remote: https://rubygems.org/
+        specs:
+          nokogiri (1.19.7-arm64-darwin)
+          rake (13.3.0)
+
+      PLATFORMS
+        arm64-darwin
+
+      DEPENDENCIES
+        my_plugin!
+
+      #{checksums_section}BUNDLED WITH
+         #{bundler}
+    LOCK
+  end
+
+  def test_lockfile_check_passes_a_lockfile_with_every_checksum
+    write("Gemfile.lock", lockfile)
+    danger_in(".", added: [], modified: ["Gemfile.lock"]) do |danger|
+      danger.fail_on_gemfile_locks_without_checksums
+      assert_empty danger.failures
+    end
+  end
+
+  def test_lockfile_check_fails_a_lockfile_without_checksums
+    write("Gemfile.lock", lockfile(checksums: nil))
+    danger_in(".", added: [], modified: ["Gemfile.lock"]) do |danger|
+      danger.fail_on_gemfile_locks_without_checksums
+      assert_equal 1, danger.failures.size
+    end
+  end
+
+  def test_lockfile_check_names_a_gem_without_a_checksum
+    write("Gemfile.lock", lockfile(checksums: ["rake (13.3.0)"]))
+    danger_in(".", added: ["Gemfile.lock"]) do |danger|
+      danger.fail_on_gemfile_locks_without_checksums
+      assert_equal 1, danger.failures.size
+      assert_includes danger.failures.first, "nokogiri (1.19.7-arm64-darwin)"
+    end
+  end
+
+  def test_lockfile_check_fails_a_bundler_older_than_2_5
+    write("Gemfile.lock", lockfile(bundler: "2.4.13"))
+    danger_in(".", added: [], modified: ["Gemfile.lock"]) do |danger|
+      danger.fail_on_gemfile_locks_without_checksums
+      assert_equal 1, danger.failures.size
+    end
+  end
+
+  def test_lockfile_check_reads_a_nested_lockfile_from_an_sdk_folder
+    write("sdk/example/Gemfile.lock", lockfile(checksums: nil))
+    danger_in("sdk", added: [], modified: ["sdk/example/Gemfile.lock"]) do |danger|
+      danger.fail_on_gemfile_locks_without_checksums
+      assert_equal 1, danger.failures.size
+    end
+  end
+
+  def test_lockfile_check_ignores_another_folders_lockfile
+    write("other/Gemfile.lock", lockfile(checksums: nil))
+    danger_in("sdk", added: [], modified: ["other/Gemfile.lock"]) do |danger|
+      danger.fail_on_gemfile_locks_without_checksums
+      assert_empty danger.failures
+    end
+  end
+
+  def test_lockfile_check_ignores_an_unchanged_lockfile
+    write("Gemfile.lock", lockfile(checksums: nil))
+    danger_in(".", added: [], modified: ["Gemfile"]) do |danger|
+      danger.fail_on_gemfile_locks_without_checksums
+      assert_empty danger.failures
+    end
+  end
 end
