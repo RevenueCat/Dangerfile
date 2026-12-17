@@ -188,8 +188,8 @@ def fail_on_direct_github_api_calls
 end
 
 #### GEMFILE.LOCK CHECKSUMS
-# Bundler checks gems against the CHECKSUMS section from 2.5 on; older versions drop the section.
-MINIMUM_CHECKSUM_BUNDLER = Gem::Version.new("2.5.0")
+# Bundler supports the CHECKSUMS section and `bundle lock --add-checksums` from 2.6 on.
+MINIMUM_CHECKSUM_BUNDLER = Gem::Version.new("2.6.0")
 
 def fail_on_gemfile_locks_without_checksums
   lockfiles = (git.modified_files + git.added_files).uniq.select do |file|

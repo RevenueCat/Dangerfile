@@ -173,8 +173,8 @@ class DangerfileTest < Minitest::Test
     end
   end
 
-  def test_lockfile_check_fails_a_bundler_older_than_2_5
-    write("Gemfile.lock", lockfile(bundler: "2.4.13"))
+  def test_lockfile_check_fails_a_bundler_older_than_2_6
+    write("Gemfile.lock", lockfile(bundler: "2.5.23"))
     danger_in(".", added: [], modified: ["Gemfile.lock"]) do |danger|
       danger.fail_on_gemfile_locks_without_checksums
       assert_equal 1, danger.failures.size
