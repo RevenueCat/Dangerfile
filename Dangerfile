@@ -225,14 +225,18 @@ end
 
 #### ENTRY POINT
 
-# Fail when GitHub PR label is missing
-fail_if_no_supported_label_found
+# These rules measure the whole PR. A monorepo runs Danger once per changed SDK folder and once from
+# the repository root, so only the root run checks them.
+if sdk_folder_prefix.empty?
+  # Fail when GitHub PR label is missing
+  fail_if_no_supported_label_found
 
-# Fail when required label mappings are missing
-fail_if_required_labels_missing
+  # Fail when required label mappings are missing
+  fail_if_required_labels_missing
 
-# Fail/warn when PR size increase exceeds threshold
-check_pr_size_increase
+  # Fail/warn when PR size increase exceeds threshold
+  check_pr_size_increase
+end
 
 # Fail when Fastfiles call the GitHub API directly
 fail_on_direct_github_api_calls

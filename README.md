@@ -8,6 +8,8 @@ Checks for certain rules and warns if needed. Some rules can be disabled by usin
 - Check to see if the PR increases the size of the repo (in bytes) by more than thresholds defined in the file.
 - Check that a changed `Gemfile.lock` lists a checksum for every gem (`bundle lock --add-checksums`).
 
+In a monorepo, Danger runs from each SDK folder and from the repository root. The label and size rules measure the whole PR, so they only run from the repository root: its Dangerfile has to import this one too. The other rules check the changed files and run from every folder, so the root run also sees the files of every SDK folder.
+
 ## Tests
 
 `ruby test/dangerfile_test.rb`

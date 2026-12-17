@@ -4,7 +4,8 @@ require "minitest/autorun"
 require "shellwords"
 require "tmpdir"
 
-DANGERFILE = File.read(File.expand_path("../Dangerfile", __dir__)).split("#### ENTRY POINT").first
+FULL_DANGERFILE = File.read(File.expand_path("../Dangerfile", __dir__))
+DANGERFILE = FULL_DANGERFILE.split("#### ENTRY POINT").first
 
 class DangerHarness
   Diff = Struct.new(:patch)
@@ -17,17 +18,18 @@ class DangerHarness
 
   attr_reader :git, :github, :failures, :warnings
 
-  def initialize(added:, modified: [], patches: {}, labels: [])
+  def initialize(added:, modified: [], patches: {}, labels: [], source: DANGERFILE)
     @git = Git.new(modified, added, patches)
     @github = GitHub.new(labels)
     @failures = []
     @warnings = []
-    instance_eval(DANGERFILE)
+    instance_eval(source)
   end
 
   def fail(text) = @failures << text
   def warn(text) = @warnings << text
   def message(_text) = nil
+  def markdown(_text) = nil
 end
 
 class DangerfileTest < Minitest::Test
@@ -58,6 +60,32 @@ class DangerfileTest < Minitest::Test
 
   def danger_in(dir, **kwargs)
     Dir.chdir(File.join(@repo, dir)) { DangerHarness.new(**kwargs).tap { |danger| yield danger } }
+  end
+
+  def test_pr_wide_rules_run_from_the_repository_root
+    write("sdk/big.bin", "x" * 300_000)
+    danger_in(".", added: ["sdk/big.bin"], labels: ["feat:PaywallV2"], source: FULL_DANGERFILE) do |danger|
+      assert_equal 3, danger.failures.size
+      assert_match(/change type labels/, danger.failures[0])
+      assert_match(/missing required label/, danger.failures[1])
+      assert_match(/increases the size of the repo/, danger.failures[2])
+    end
+  end
+
+  def test_pr_wide_rules_are_skipped_from_an_sdk_folder
+    write("sdk/big.bin", "x" * 300_000)
+    danger_in("sdk", added: ["sdk/big.bin"], labels: ["feat:PaywallV2"], source: FULL_DANGERFILE) do |danger|
+      assert_empty danger.failures
+    end
+  end
+
+  def test_path_based_rules_still_run_from_an_sdk_folder
+    file = "sdk/fastlane/Fastfile"
+    patches = { file => "+  github_api(path: 'x')\n" }
+    danger_in("sdk", added: [file], patches: patches, labels: ["pr:other"], source: FULL_DANGERFILE) do |danger|
+      assert_equal 1, danger.failures.size
+      assert_match(/direct `github_api` calls/, danger.failures.first)
+    end
   end
 
   def test_size_check_fails_a_big_file_from_the_repository_root
