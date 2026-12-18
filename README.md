@@ -1,3 +1,5 @@
+> This repository is no longer updated. RevenueCat's SDKs now keep these rules next to their own CI configuration. The `Dangerfile` stays here for anything that still imports it.
+
 RevenueCat's Danger file. Used for checking PRs on SDK projects. Used together with Danger. More info can be found here: http://danger.systems.
 
 Checks for certain rules and warns if needed. Some rules can be disabled by using // danger:disable rule_name.
